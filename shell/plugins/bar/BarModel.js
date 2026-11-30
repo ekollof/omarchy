@@ -99,6 +99,38 @@ function foldSection(keys, lengthOf, budget, keep, foldFromStart) {
   return { visible: visible, hidden: removed }
 }
 
+// Fold a centre section into the overflow drawer before the side section
+// outgrows its room. The centre entries nearest the clock go first; each one
+// adds its length back to the side's budget. This keeps an outer edge widget
+// (workspaces) on a narrow bar while the indicators beside the clock move into
+// the drawer. `sideBudget` is the room with every centre entry shown;
+// `centerFromStart` is true for centerEnd, whose clock end is the start.
+function foldCenterFirst(sideKeys, centerKeys, sideLengthOf, centerLengthOf, sideBudget, keep, sideFromStart, centerFromStart) {
+  var side = Array.isArray(sideKeys) ? sideKeys.slice() : []
+  var originalCenter = Array.isArray(centerKeys) ? centerKeys : []
+  var center = originalCenter.slice()
+  var budget = Math.max(0, Number(sideBudget) || 0)
+  var total = 0
+  var i
+  for (i = 0; i < side.length; i++) total += Math.max(0, Number(sideLengthOf(side[i])) || 0)
+
+  while (total > budget && center.length > 0) {
+    var index = centerFromStart ? 0 : center.length - 1
+    var key = center[index]
+    center.splice(index, 1)
+    budget += Math.max(0, Number(centerLengthOf(key)) || 0)
+  }
+
+  var folded = foldSection(side, sideLengthOf, budget, keep, sideFromStart)
+  var shown = Object.create(null)
+  var hiddenCenter = []
+  for (i = 0; i < center.length; i++) shown[center[i]] = true
+  for (i = 0; i < originalCenter.length; i++) {
+    if (!shown[originalCenter[i]]) hiddenCenter.push(originalCenter[i])
+  }
+  return { visible: folded.visible, hidden: folded.hidden, centerVisible: center, centerHidden: hiddenCenter, budget: budget }
+}
+
 function expandPath(value, home) {
   var path = String(value || "")
   if (path === "") return ""
@@ -773,6 +805,7 @@ if (typeof module !== "undefined") {
     navigationRegions: navigationRegions,
     slotEdge: slotEdge,
     foldSection: foldSection,
+    foldCenterFirst: foldCenterFirst,
     sections: sections,
     normalizePosition: normalizePosition,
     entrySettings: entrySettings,

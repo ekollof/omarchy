@@ -592,6 +592,41 @@ assertDeepEqual(
 )
 assertDeepEqual(bar.foldSection([], slotLength, 0, {}, true), { visible: [], hidden: [] }, 'an empty section folds nothing')
 assertDeepEqual(bar.foldSection(null, slotLength, 10, {}, true), { visible: [], hidden: [] }, 'a missing section folds nothing')
+
+// A narrow bar folds the centre entries beside the clock before it gives up an
+// outer side widget such as workspaces. Each folded centre entry adds its room
+// back to the side's budget.
+const centerSlotLength = key => ({ menu: 30, workspaces: 100, a: 20, b: 28, c: 28, tray: 28, c1: 28, c2: 28 }[key] || 0)
+assertDeepEqual(
+  bar.foldCenterFirst(['menu', 'workspaces', 'a'], ['c1', 'c2'], centerSlotLength, centerSlotLength, 110, {}, false, false),
+  { visible: ['menu', 'workspaces', 'a'], hidden: [], centerVisible: [], centerHidden: ['c1', 'c2'], budget: 166 },
+  'both centre entries fold before the left edge drops workspaces'
+)
+assertDeepEqual(
+  bar.foldCenterFirst(['menu', 'workspaces', 'a'], ['c1', 'c2'], centerSlotLength, centerSlotLength, 130, {}, false, false),
+  { visible: ['menu', 'workspaces', 'a'], hidden: [], centerVisible: ['c1'], centerHidden: ['c2'], budget: 158 },
+  'only the centre entry nearest the clock folds when that is enough'
+)
+assertDeepEqual(
+  bar.foldCenterFirst(['a', 'b', 'tray'], ['c1', 'c2'], centerSlotLength, centerSlotLength, 50, { tray: true }, true, true),
+  { visible: ['a', 'b', 'tray'], hidden: [], centerVisible: ['c2'], centerHidden: ['c1'], budget: 78 },
+  'a right section folds centerEnd from the clock side first'
+)
+assertDeepEqual(
+  bar.foldCenterFirst(['a', 'b', 'c'], ['c1', 'c2'], centerSlotLength, centerSlotLength, 0, {}, true, true),
+  { visible: ['b', 'c'], hidden: ['a'], centerVisible: [], centerHidden: ['c1', 'c2'], budget: 56 },
+  'the side section still folds after the centre is exhausted'
+)
+assertDeepEqual(
+  bar.foldCenterFirst(['tray', 'a', 'b'], [], centerSlotLength, centerSlotLength, 0, { tray: true }, true, true),
+  { visible: ['tray'], hidden: ['a', 'b'], centerVisible: [], centerHidden: [], budget: 0 },
+  'without centre entries the tray stays anchored and the side folds as before'
+)
+assertDeepEqual(
+  bar.foldCenterFirst(['a'], ['c1'], centerSlotLength, centerSlotLength, 28, {}, false, false),
+  { visible: ['a'], hidden: [], centerVisible: ['c1'], centerHidden: [], budget: 28 },
+  'a side that fits leaves the centre untouched'
+)
 JS
 
 put_tmp=$(mktemp -d)

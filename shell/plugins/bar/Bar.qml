@@ -2172,19 +2172,30 @@ Item {
       var keep = {}
       keep[tray] = true
 
-      var start = BarModel.foldSection(root.layoutWidgets.sections.left, function(key) { return lengthOf(key, "left") }, startBudget, keep, false)
-      var finish = BarModel.foldSection(root.layoutWidgets.sections.right, function(key) { return lengthOf(key, "right") }, endBudget, keep, true)
+      var beginKeys = root.layoutWidgets.sections.centerBegin || []
+      var endKeys = root.layoutWidgets.sections.centerEnd || []
+      // On a narrow bar the entries beside the clock go into the drawer before
+      // an outer edge widget does; the centre box itself stays anchored.
+      var start = BarModel.foldCenterFirst(root.layoutWidgets.sections.left, beginKeys,
+        function(key) { return lengthOf(key, "left") },
+        function(key) { return lengthOf(key, "centerBegin") },
+        startBudget, keep, false, false)
+      var finish = BarModel.foldCenterFirst(root.layoutWidgets.sections.right, endKeys,
+        function(key) { return lengthOf(key, "right") },
+        function(key) { return lengthOf(key, "centerEnd") },
+        endBudget, keep, true, true)
       var hidden = ({})
       var keys = []
-      var i
-      for (i = 0; i < start.hidden.length; i++) {
-        hidden[start.hidden[i]] = true
-        keys.push(start.hidden[i])
+      function fold(list) {
+        for (var i = 0; i < list.length; i++) {
+          hidden[list[i]] = true
+          keys.push(list[i])
+        }
       }
-      for (i = 0; i < finish.hidden.length; i++) {
-        hidden[finish.hidden[i]] = true
-        keys.push(finish.hidden[i])
-      }
+      fold(start.hidden)
+      fold(start.centerHidden)
+      fold(finish.centerHidden)
+      fold(finish.hidden)
 
       if (keys.length === 0) {
         clearOverflow()
@@ -2787,7 +2798,7 @@ Item {
 
     ModuleList {
       id: beginList
-      keys: sections.active ? root.layoutWidgets.sections.centerBegin : []
+      keys: sections.active && sections.window ? sections.window.sectionKeys("centerBegin") : []
       window: sections.active ? sections.window : null
       pool: sections.pool
       region: "centerBegin"
@@ -2798,7 +2809,7 @@ Item {
 
     ModuleList {
       id: endList
-      keys: sections.active ? root.layoutWidgets.sections.centerEnd : []
+      keys: sections.active && sections.window ? sections.window.sectionKeys("centerEnd") : []
       window: sections.active ? sections.window : null
       pool: sections.pool
       region: "centerEnd"
