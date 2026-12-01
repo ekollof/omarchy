@@ -3114,12 +3114,6 @@ Item {
       contentWidth: popup.fittedContentWidth(Math.min(overflowList.implicitWidth + popup.padding * 2, Style.space(520)))
       contentHeight: popup.fittedContentHeight(overflowList.implicitHeight, Style.space(420))
 
-      Shortcut {
-        sequence: "Escape"
-        enabled: leftOverflow.open
-        onActivated: leftOverflow.open = false
-      }
-
       Flickable {
         id: flick
         anchors.fill: parent
@@ -3131,6 +3125,12 @@ Item {
         interactive: contentWidth > width || contentHeight > height
         focus: leftOverflow.open
         Keys.onEscapePressed: leftOverflow.open = false
+
+        Shortcut {
+          sequence: "Escape"
+          enabled: leftOverflow.open
+          onActivated: leftOverflow.open = false
+        }
 
         ModuleList {
           id: overflowList
