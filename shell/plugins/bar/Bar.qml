@@ -2180,11 +2180,13 @@ Item {
     }
 
     // Widgets folded off the left/top and right/bottom sections while the
-    // bar is too short. The tray, whose drawer carries them, is never
-    // folded; without a tray the bar has nowhere to put them and leaves the
-    // sections as they are.
+    // bar is too short. Left and centerBegin go to a chevron at the left
+    // edge; right and centerEnd go to the tray's drawer. A tray is not
+    // required for the left host.
     property var overflowHidden: ({})
     property var overflowTrayKeys: []
+    property var overflowLeftKeys: []
+    readonly property int leftOverflowWidth: overflowLeftKeys.length > 0 ? Style.bar.iconSlot : 0
     property int overflowRevision: 0
     // Bumped whenever the split or the slot geometry is recomputed. Coverage
     // bindings read it so a rotation or a layout change re-evaluates them even
@@ -2279,9 +2281,10 @@ Item {
     }
 
     function clearOverflow() {
-      if (overflowTrayKeys.length === 0 && overflowRevision === 0) return
+      if (overflowTrayKeys.length === 0 && overflowLeftKeys.length === 0 && overflowRevision === 0) return
       overflowHidden = ({})
       overflowTrayKeys = []
+      overflowLeftKeys = []
       overflowRevision++
     }
 
@@ -2301,11 +2304,6 @@ Item {
         return
       }
       var tray = trayKey()
-      if (!tray) {
-        clearOverflow()
-        return
-      }
-
       var total = root.vertical ? screen.height : screen.width
       function lengthOf(key, region) { return widgetPool.lengthOf(key, region) }
       function sum(region) {
@@ -2324,30 +2322,49 @@ Item {
       var startBudget = Math.max(0, half - begin - margin - gap)
       var endBudget = Math.max(0, half - end - margin - gap)
       var keep = {}
-      keep[tray] = true
+      if (tray) keep[tray] = true
 
-      var start = BarModel.foldSection(root.layoutWidgets.sections.left, function(key) { return lengthOf(key, "left") }, startBudget, keep, false)
-      var finish = BarModel.foldSection(root.layoutWidgets.sections.right, function(key) { return lengthOf(key, "right") }, endBudget, keep, true)
-      var hidden = ({})
-      var keys = []
-      var i
-      for (i = 0; i < start.hidden.length; i++) {
-        hidden[start.hidden[i]] = true
-        keys.push(start.hidden[i])
+      var beginKeys = root.layoutWidgets.sections.centerBegin || []
+      var endKeys = root.layoutWidgets.sections.centerEnd || []
+      function foldLeft(budget) {
+        return BarModel.foldCenterFirst(root.layoutWidgets.sections.left, beginKeys,
+          function(key) { return lengthOf(key, "left") },
+          function(key) { return lengthOf(key, "centerBegin") },
+          budget, keep, false, false)
       }
-      for (i = 0; i < finish.hidden.length; i++) {
-        hidden[finish.hidden[i]] = true
-        keys.push(finish.hidden[i])
+      var start = foldLeft(startBudget)
+      if (start.hidden.length > 0 || start.centerHidden.length > 0) {
+        // The chevron takes bar space before the left section starts. Reserve
+        // it before deciding the final split.
+        var withChevron = foldLeft(Math.max(0, startBudget - Style.bar.iconSlot))
+        if (withChevron.hidden.length > 0 || withChevron.centerHidden.length > 0)
+          start = withChevron
       }
+      var finish = { hidden: [], centerHidden: [] }
+      if (tray) {
+        finish = BarModel.foldCenterFirst(root.layoutWidgets.sections.right, endKeys,
+          function(key) { return lengthOf(key, "right") },
+          function(key) { return lengthOf(key, "centerEnd") },
+          endBudget, keep, true, true)
+      }
+      var leftOverflow = start.hidden.concat(start.centerHidden)
+      var trayOverflow = finish.centerHidden.concat(finish.hidden)
 
-      if (keys.length === 0) {
+      if (leftOverflow.length === 0 && trayOverflow.length === 0) {
         clearOverflow()
         return
       }
-      if (keys.join("\n") === overflowTrayKeys.join("\n")) return
-      // Let the drawer claim the widgets before their side sections let go,
-      // so no host is left without an owner between the two updates.
-      overflowTrayKeys = keys
+      if (leftOverflow.join("\n") === overflowLeftKeys.join("\n") &&
+          trayOverflow.join("\n") === overflowTrayKeys.join("\n")) return
+
+      var hidden = ({})
+      var i
+      for (i = 0; i < leftOverflow.length; i++) hidden[leftOverflow[i]] = true
+      for (i = 0; i < trayOverflow.length; i++) hidden[trayOverflow[i]] = true
+      // Let each drawer claim its widgets before their sections let go, so no
+      // host is left without an owner between the two updates.
+      overflowLeftKeys = leftOverflow
+      overflowTrayKeys = trayOverflow
       overflowHidden = hidden
       overflowRevision++
     }
@@ -2557,6 +2574,14 @@ Item {
           window: barWindow
           pool: horizontalPool
           anchors.left: parent.left
+          anchors.leftMargin: Style.space(8) + barWindow.leftOverflowWidth
+          anchors.verticalCenter: parent.verticalCenter
+        }
+
+        LeftOverflow {
+          window: barWindow
+          pool: horizontalPool
+          anchors.left: parent.left
           anchors.leftMargin: Style.space(8)
           anchors.verticalCenter: parent.verticalCenter
         }
@@ -2625,6 +2650,15 @@ Item {
         LeftModules {
           window: barWindow
           pool: verticalPool
+          anchors.top: parent.top
+          anchors.topMargin: Style.space(8) + barWindow.leftOverflowWidth
+          anchors.horizontalCenter: parent.horizontalCenter
+        }
+
+        LeftOverflow {
+          window: barWindow
+          pool: verticalPool
+          vertical: true
           anchors.top: parent.top
           anchors.topMargin: Style.space(8)
           anchors.horizontalCenter: parent.horizontalCenter
@@ -2892,6 +2926,73 @@ Item {
     }
   }
 
+  // The left/top overflow host: a chevron beside the first left widget whose
+  // popup lists the widgets folded off that side and centerBegin. PopupCard
+  // caps the card to the screen; the list scrolls inside it.
+  component LeftOverflow: Item {
+    id: leftOverflow
+
+    property var window: null
+    property var pool: null
+    property bool vertical: false
+    property bool open: false
+    readonly property bool shown: !!window && window.overflowLeftKeys.length > 0
+    readonly property int chevronExtent: shown ? Style.bar.iconSlot : 0
+
+    visible: shown
+    width: vertical ? Style.bar.iconSlot : chevronExtent
+    height: vertical ? chevronExtent : Style.bar.iconSlot
+
+    function close() {
+      open = false
+    }
+
+    onShownChanged: if (!shown) open = false
+
+    BarIconButton {
+      id: chevron
+      bar: root
+      width: implicitWidth
+      height: implicitHeight
+      anchors.centerIn: parent
+      text: leftOverflow.open ? "\uf053" : "\uf054"
+      onPressed: leftOverflow.open = !leftOverflow.open
+    }
+
+    PopupCard {
+      id: popup
+      anchorItem: chevron
+      bar: root
+      owner: leftOverflow
+      open: leftOverflow.open
+      onVisibleChanged: if (!visible) leftOverflow.open = false
+      contentWidth: popup.fittedContentWidth(Math.min(overflowList.implicitWidth + popup.padding * 2, Style.space(520)))
+      contentHeight: popup.fittedContentHeight(overflowList.implicitHeight, Style.space(420))
+
+      Flickable {
+        id: flick
+        anchors.fill: parent
+        contentWidth: overflowList.implicitWidth
+        contentHeight: overflowList.implicitHeight
+        clip: true
+        boundsBehavior: Flickable.StopAtBounds
+        flickableDirection: Flickable.AutoFlickDirection
+        interactive: contentWidth > width || contentHeight > height
+        focus: leftOverflow.open
+        Keys.onEscapePressed: leftOverflow.open = false
+
+        ModuleList {
+          id: overflowList
+          keys: leftOverflow.window ? leftOverflow.window.overflowLeftKeys : []
+          window: leftOverflow.window
+          pool: leftOverflow.pool
+          region: "tray"
+          fixedEdge: "start"
+        }
+      }
+    }
+  }
+
   component LeftModules: ModuleList {
     keys: window ? window.sectionKeys("left") : root.layoutWidgets.sections.left
     region: "left"
@@ -2960,7 +3061,7 @@ Item {
 
     ModuleList {
       id: beginList
-      keys: sections.active ? root.layoutWidgets.sections.centerBegin : []
+      keys: sections.active && sections.window ? sections.window.sectionKeys("centerBegin") : []
       window: sections.active ? sections.window : null
       pool: sections.pool
       region: "centerBegin"
@@ -2972,7 +3073,7 @@ Item {
 
     ModuleList {
       id: endList
-      keys: sections.active ? root.layoutWidgets.sections.centerEnd : []
+      keys: sections.active && sections.window ? sections.window.sectionKeys("centerEnd") : []
       window: sections.active ? sections.window : null
       pool: sections.pool
       region: "centerEnd"
