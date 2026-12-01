@@ -2186,8 +2186,10 @@ Item {
     property var overflowHidden: ({})
     property var overflowTrayKeys: []
     property var overflowLeftKeys: []
-    readonly property int leftOverflowWidth: overflowLeftKeys.length > 0 ? Style.bar.iconSlot : 0
     property int overflowRevision: 0
+    // Width of the visible left section, so the left chevron can sit after it
+    // without displacing the menu from the outer edge.
+    property real leftSectionWidth: 0
     // Bumped whenever the split or the slot geometry is recomputed. Coverage
     // bindings read it so a rotation or a layout change re-evaluates them even
     // when the drawer stays open at the same reveal length.
@@ -2336,7 +2338,7 @@ Item {
       if (start.hidden.length > 0 || start.centerHidden.length > 0) {
         // The chevron takes bar space before the left section starts. Reserve
         // it before deciding the final split.
-        var withChevron = foldLeft(Math.max(0, startBudget - Style.bar.iconSlot))
+        var withChevron = foldLeft(Math.max(0, startBudget - Style.bar.iconSlot - Style.space(4)))
         if (withChevron.hidden.length > 0 || withChevron.centerHidden.length > 0)
           start = withChevron
       }
@@ -2574,15 +2576,17 @@ Item {
           window: barWindow
           pool: horizontalPool
           anchors.left: parent.left
-          anchors.leftMargin: Style.space(8) + barWindow.leftOverflowWidth
+          anchors.leftMargin: Style.space(8)
           anchors.verticalCenter: parent.verticalCenter
+          onImplicitWidthChanged: barWindow.leftSectionWidth = implicitWidth
+          Component.onCompleted: barWindow.leftSectionWidth = implicitWidth
         }
 
         LeftOverflow {
           window: barWindow
           pool: horizontalPool
           anchors.left: parent.left
-          anchors.leftMargin: Style.space(8)
+          anchors.leftMargin: Style.space(8) + barWindow.leftSectionWidth + Style.space(4)
           anchors.verticalCenter: parent.verticalCenter
         }
 
@@ -2651,8 +2655,10 @@ Item {
           window: barWindow
           pool: verticalPool
           anchors.top: parent.top
-          anchors.topMargin: Style.space(8) + barWindow.leftOverflowWidth
+          anchors.topMargin: Style.space(8)
           anchors.horizontalCenter: parent.horizontalCenter
+          onImplicitHeightChanged: barWindow.leftSectionWidth = implicitHeight
+          Component.onCompleted: barWindow.leftSectionWidth = implicitHeight
         }
 
         LeftOverflow {
@@ -2660,7 +2666,7 @@ Item {
           pool: verticalPool
           vertical: true
           anchors.top: parent.top
-          anchors.topMargin: Style.space(8)
+          anchors.topMargin: Style.space(8) + barWindow.leftSectionWidth + Style.space(4)
           anchors.horizontalCenter: parent.horizontalCenter
         }
 
@@ -2968,6 +2974,12 @@ Item {
       onVisibleChanged: if (!visible) leftOverflow.open = false
       contentWidth: popup.fittedContentWidth(Math.min(overflowList.implicitWidth + popup.padding * 2, Style.space(520)))
       contentHeight: popup.fittedContentHeight(overflowList.implicitHeight, Style.space(420))
+
+      Shortcut {
+        sequence: "Escape"
+        enabled: leftOverflow.open
+        onActivated: leftOverflow.open = false
+      }
 
       Flickable {
         id: flick
