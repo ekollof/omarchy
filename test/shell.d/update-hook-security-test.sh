@@ -399,6 +399,9 @@ STUB
 cat >"$aur_bin/yay" <<'STUB'
 #!/bin/bash
 printf 'yay %s\n' "$*" >>"$AUR_TEST_LOG"
+if [[ $* == "-Qua" && -n ${TEST_QUA_OUT:-} ]]; then
+  printf '%s\n' "$TEST_QUA_OUT"
+fi
 exit "${TEST_YAY_RC:-0}"
 STUB
 
@@ -471,6 +474,18 @@ if grep -Fq "Skipping" "$aur_tmp/out"; then
   fail "pure local AUR package must not print skip notice" "$(<"$aur_tmp/out")"
 fi
 pass "locally built AUR packages keep default yay upgrade behavior"
+
+run_aur_update env TEST_QEM_OUT="local-app 1.0.0-1" TEST_QMI_OUT="$qmi_local" TEST_QUA_OUT="carapace-bin 1.8.3-1 -> 1.8.4-1" ||
+  fail "carapace-bin 1.8.4 pending run exits 0" "$(<"$aur_tmp/err")"
+grep -Fxq "yay -Sua --noconfirm --cleanafter --ignore gcc14,gcc14-libs,carapace-bin" "$aur_tmp/log" ||
+  fail "broken carapace-bin 1.8.4 release is added to the yay ignore list" "$(<"$aur_tmp/log")"
+pass "broken carapace-bin 1.8.4 release is held"
+
+run_aur_update env TEST_QEM_OUT="local-app 1.0.0-1" TEST_QMI_OUT="$qmi_local" TEST_QUA_OUT="carapace-bin 1.8.4-1 -> 1.8.5-1" ||
+  fail "carapace-bin later release pending run exits 0" "$(<"$aur_tmp/err")"
+grep -Fxq "yay -Sua --noconfirm --cleanafter --ignore gcc14,gcc14-libs" "$aur_tmp/log" ||
+  fail "later carapace-bin releases keep the default ignore list" "$(<"$aur_tmp/log")"
+pass "later carapace-bin releases are not held"
 
 run_aur_update env TEST_QEM_RC=1 TEST_QMI_RC=1 ||
   fail "empty foreign package list exits 0" "$(<"$aur_tmp/err")"
