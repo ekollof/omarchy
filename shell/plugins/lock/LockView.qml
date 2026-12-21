@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Effects
+import QtMultimedia
 import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
@@ -53,8 +54,10 @@ Item {
     ? Border.surfaceSpec("lock", "border-error", Commons.Color.lock.borderError, root.outlineThickness, "border-alpha")
     : Border.surfaceSpec("lock", "border-active", Commons.Color.lock.borderActive, root.outlineThickness, "border-alpha")
 
-  // A video wallpaper shows its still poster: nothing plays behind the lock.
+  // A video wallpaper plays behind the lock (muted, blurred like the still
+  // poster) unless motion is reduced, in which case the poster stands in.
   readonly property bool video: Util.isVideoPath(root.backgroundPath)
+  readonly property bool playVideo: root.video && root.loadBackground && !Style.reduceMotion
 
   signal submitPassword(string password)
   signal passwordTextEdited(string password)
@@ -125,6 +128,26 @@ Item {
     text: "●".repeat(passwordInput.text.length)
   }
 
+  // Wall clock for the lock screen. Epoch milliseconds never repeat across a
+  // DST fall-back hour, so the minute-step delay stays positive (the same
+  // reason WallClock avoids SystemClock). A timer a suspend leaves behind
+  // re-reads the time on its first tick after resume.
+  Timer {
+    id: clockTimer
+    property date now: new Date()
+    function arm() {
+      interval = Math.max(1000, 60000 - (Date.now() % 60000))
+      restart()
+    }
+    running: true
+    repeat: true
+    onTriggered: {
+      now = new Date()
+      arm()
+    }
+    Component.onCompleted: arm()
+  }
+
   Rectangle {
     anchors.fill: parent
     color: Commons.Color.background
@@ -150,6 +173,9 @@ Item {
     MultiEffect {
       anchors.fill: wallpaper
       source: wallpaper
+      // The live video layer below takes over once it is actually playing;
+      // until its first frame (or on error) the blurred poster stands in.
+      visible: !lockPlayer.playing
       autoPaddingEnabled: false
       blurEnabled: root.loadBackground && wallpaper.ready
       blur: 1.0
@@ -158,11 +184,75 @@ Item {
       contrast: -0.08
     }
 
+    VideoOutput {
+      id: lockVideoOutput
+      objectName: "lockVideoOutput"
+      anchors.fill: parent
+      visible: root.playVideo && lockPlayer.source.toString() !== ""
+      fillMode: VideoOutput.PreserveAspectCrop
+    }
+
+    MultiEffect {
+      anchors.fill: parent
+      source: lockVideoOutput
+      visible: lockVideoOutput.visible
+      autoPaddingEnabled: false
+      blurEnabled: lockPlayer.playing
+      blur: 1.0
+      blurMax: 128
+      blurMultiplier: 1.25
+      contrast: -0.08
+    }
+
+    MediaPlayer {
+      id: lockPlayer
+      objectName: "lockVideoPlayer"
+      videoOutput: lockVideoOutput
+      source: root.playVideo ? Util.fileUrl(root.backgroundPath) : ""
+      loops: MediaPlayer.Infinite
+      audioOutput: AudioOutput { muted: true; volume: 0 }
+      // playing is read-only in Qt 6.12; drive playback from the source
+      // binding ("" on unlock stops and releases the decoder).
+      onSourceChanged: if (source.toString() !== "") play(); else stop()
+      Component.onCompleted: if (source.toString() !== "") play()
+    }
+
     MouseArea {
       anchors.fill: parent
       hoverEnabled: true
       onClicked: { root.wakeRequested(); root.forcePasswordFocus() }
       onPositionChanged: root.wakeRequested()
+    }
+
+    Column {
+      objectName: "lockClock"
+      anchors.bottom: inputField.top
+      anchors.bottomMargin: Style.space(28)
+      anchors.horizontalCenter: parent.horizontalCenter
+      spacing: Style.space(2)
+
+      Text {
+        objectName: "lockTime"
+        textFormat: Text.PlainText
+        anchors.horizontalCenter: parent.horizontalCenter
+        text: Qt.formatTime(clockTimer.now, "HH:mm")
+        color: Commons.Color.foreground
+        font.family: Style.font.family
+        font.pixelSize: Math.round(Style.font.heading * 3.5)
+        font.bold: true
+        horizontalAlignment: Text.AlignHCenter
+      }
+
+      Text {
+        objectName: "lockDate"
+        textFormat: Text.PlainText
+        anchors.horizontalCenter: parent.horizontalCenter
+        text: clockTimer.now.toLocaleDateString(Qt.locale(), "dddd d MMMM")
+        color: Commons.Color.foreground
+        font.family: Style.font.family
+        font.pixelSize: Style.font.heading
+        horizontalAlignment: Text.AlignHCenter
+      }
     }
 
     BorderSurface {
@@ -333,19 +423,38 @@ Item {
     // The crossed-out icon has no meaning to a user who has never seen it — it
     // is not intuitive that it signals a broken reader — so the words carry the
     // explanation and the icon only reinforces it.
-    Text {
-      objectName: "fingerprintUnavailableNotice"
-      textFormat: Text.PlainText
+    Column {
       anchors.top: inputField.bottom
       anchors.topMargin: 18
       anchors.horizontalCenter: inputField.horizontalCenter
-      visible: root.fingerprintConfigured && root.fingerprintUnavailable
-      text: Commons.I18n.t("lock.fingerprintUnavailable")
-      color: Commons.Color.lock.textError
-      font.family: Style.font.family
-      font.pixelSize: Style.font.heading
-      font.italic: true
-      horizontalAlignment: Text.AlignHCenter
+      spacing: Style.space(6)
+
+      Text {
+        objectName: "fingerprintUnavailableNotice"
+        textFormat: Text.PlainText
+        anchors.horizontalCenter: parent.horizontalCenter
+        visible: root.fingerprintConfigured && root.fingerprintUnavailable
+        text: Commons.I18n.t("lock.fingerprintUnavailable")
+        color: Commons.Color.lock.textError
+        font.family: Style.font.family
+        font.pixelSize: Style.font.heading
+        font.italic: true
+        horizontalAlignment: Text.AlignHCenter
+      }
+
+      // The running count stays visible while typing too, where the field's
+      // own failure message is hidden behind the masked password.
+      Text {
+        objectName: "failedAttemptsNotice"
+        textFormat: Text.PlainText
+        anchors.horizontalCenter: parent.horizontalCenter
+        visible: root.failedAttempts > 0
+        text: Commons.I18n.t("lock.failedAttempts").arg(Commons.I18n.formatNumber(root.failedAttempts))
+        color: Commons.Color.lock.textError
+        font.family: Style.font.family
+        font.pixelSize: Style.font.heading
+        horizontalAlignment: Text.AlignHCenter
+      }
     }
   }
 }

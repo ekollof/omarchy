@@ -419,6 +419,7 @@
   "lock.authenticationFailed": "Authentication failed (%1)",
   "lock.checking": "Checking…",
   "lock.enterPassword": "Enter Password",
+  "lock.failedAttempts": "Failed login attempts: %1",
   "lock.fingerprintUnavailable": "Fingerprint reader unavailable",
   "media.mediaSource": "Media source",
   "media.next": "Next",
