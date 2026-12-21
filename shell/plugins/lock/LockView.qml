@@ -10,6 +10,10 @@ Item {
 
   property string backgroundPath: ""
   property string videoPosterPath: ""
+  // The theme's staged motion wallpaper, when backgroundPath is its still
+  // frame (animated setups play the video from a separate engine and point
+  // current/background at the poster). Empty for plain still wallpapers.
+  property string videoPath: ""
   property int backgroundVersion: 0
   property string backgroundVersionPrefix: "v"
   property size wallpaperDecodeSize: Qt.size(0, 0)
@@ -56,7 +60,10 @@ Item {
 
   // A video wallpaper plays behind the lock (muted, blurred like the still
   // poster) unless motion is reduced, in which case the poster stands in.
-  readonly property bool video: Util.isVideoPath(root.backgroundPath)
+  // The video is either the background itself or the theme's staged clip
+  // whose poster frame is the background still.
+  readonly property bool video: videoPath !== "" || Util.isVideoPath(backgroundPath)
+  readonly property string videoSource: videoPath !== "" ? videoPath : backgroundPath
   readonly property bool playVideo: root.video && root.loadBackground && !Style.reduceMotion
 
   signal submitPassword(string password)
@@ -156,7 +163,7 @@ Item {
       id: wallpaper
       objectName: "lockWallpaper"
       anchors.fill: parent
-      path: root.loadBackground ? (root.video ? root.videoPosterPath : root.backgroundPath) : ""
+      path: root.loadBackground ? (Util.isVideoPath(root.backgroundPath) ? root.videoPosterPath : root.backgroundPath) : ""
       version: root.backgroundVersion
       versionPrefix: root.backgroundVersionPrefix
       // Decode only once sized, at the lock's own size: an unsized first
@@ -208,7 +215,7 @@ Item {
       id: lockPlayer
       objectName: "lockVideoPlayer"
       videoOutput: lockVideoOutput
-      source: root.playVideo ? Util.fileUrl(root.backgroundPath) : ""
+      source: root.playVideo ? Util.fileUrl(root.videoSource) : ""
       loops: MediaPlayer.Infinite
       audioOutput: AudioOutput { muted: true; volume: 0 }
       // playing is read-only in Qt 6.12; drive playback from the source

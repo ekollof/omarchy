@@ -18,6 +18,7 @@ Item {
   readonly property string stateHome: home + "/.local/state"
   readonly property string userName: Quickshell.env("USER") || Quickshell.env("LOGNAME")
   readonly property string currentBackgroundLink: stateHome + "/omarchy/current/background"
+  readonly property string currentThemeDir: stateHome + "/omarchy/current/theme"
 
   property bool lockRequested: false
   property bool pendingSessionLock: false
@@ -72,6 +73,10 @@ Item {
   property int failedAttempts: 0
   property string backgroundPath: ""
   property string videoPosterPath: ""
+  // The active theme's staged motion wallpaper (current/theme/wallpaper-video.*),
+  // when the still at current/background is its poster frame. Empty when the
+  // theme has no video or the still itself is the wallpaper.
+  property string lockVideoPath: ""
   property int backgroundVersion: 0
   // The wallpaper file's mtime and size. The lock caches its wallpaper by
   // version, so a file overwritten in place must bump the version too.
@@ -168,6 +173,7 @@ Item {
 
   function refreshBackground() {
     if (!readlinkProc.running) readlinkProc.running = true
+    if (!videoProbeProc.running) videoProbeProc.running = true
   }
 
   function refreshPoster() {
@@ -630,6 +636,7 @@ Item {
         anchors.fill: parent
         readonly property var wallpaperRequest: root.lockWallpaperRequest(lockSurface.screen, width, height)
         backgroundPath: root.backgroundPath
+        videoPath: root.lockVideoPath
         videoPosterPath: root.videoPosterPath
         backgroundVersion: wallpaperRequest.version
         backgroundVersionPrefix: wallpaperRequest.versionPrefix
@@ -672,6 +679,7 @@ Item {
       anchors.fill: parent
       readonly property var wallpaperRequest: root.lockWallpaperRequest(previewWindow.screen, width, height)
       backgroundPath: root.backgroundPath
+      videoPath: root.lockVideoPath
       videoPosterPath: root.videoPosterPath
       backgroundVersion: wallpaperRequest.version
       backgroundVersionPrefix: wallpaperRequest.versionPrefix
@@ -869,6 +877,19 @@ Item {
     interval: FingerprintModel.REACH_TIMEOUT_MS
     repeat: false
     onTriggered: root.timeoutFingerprintReach()
+  }
+
+  // The staged motion wallpaper of the active theme, if any. Animated
+  // setups point current/background at the still frame and play the video
+  // from a separate engine, so the lock would never see a video path
+  // without probing the theme dir it already stages into.
+  Process {
+    id: videoProbeProc
+    command: ["bash", "-c", "for f in \"$1\"/wallpaper-video.*; do [[ -f $f ]] && printf '%s' \"$f\" && exit 0; done", "_", root.currentThemeDir]
+    stdout: StdioCollector {
+      waitForEnd: true
+      onStreamFinished: root.lockVideoPath = String(text || "").trim()
+    }
   }
 
   Process {

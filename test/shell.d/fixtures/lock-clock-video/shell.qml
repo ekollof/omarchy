@@ -42,10 +42,13 @@ ShellRoot {
           root.view.failedAttempts = 3
           check(notice.visible, "failed attempts notice shows after failures")
           check(notice.text.indexOf("3") >= 0, "failed attempts notice shows the count, got " + notice.text)
-          root.view.backgroundPath = "/video.mp4"
-          root.view.videoPosterPath = "/poster.jpg"
+          // Animated setup: the still stays the background, the theme's
+          // staged clip arrives separately as videoPath.
+          root.view.videoPath = "/video.mp4"
           root.view.loadBackground = true
         } else if (root.step === 1) {
+          var wallpaper = findItem(root.view, "lockWallpaper")
+          check(wallpaper.path === "/still.png", "the still frame remains the poster, got " + wallpaper.path)
           var output = findItem(root.view, "lockVideoOutput")
           check(output !== null, "lock video output exists")
           check(output.visible, "video output is visible for a video wallpaper")
