@@ -192,7 +192,13 @@ Item {
     if (!owner) return false
     for (var i = 0; i < moduleSlots.length; i++) {
       var slot = moduleSlots[i]
-      if (slot && slot.activeItem === owner) return slot.region === "tray"
+      if (slot && slot.activeItem === owner) {
+        if (slot.region !== "tray") return false
+        // A panel from the left overflow popup is not the tray drawer's:
+        // it must not hold the unrelated tray drawer open.
+        var leftKeys = slot.window ? slot.window.overflowLeftKeys : []
+        return !leftKeys || leftKeys.indexOf(slot.widgetKey) === -1
+      }
     }
     return false
   }
@@ -937,10 +943,13 @@ Item {
 
       // The tray's drawer shows the saved tray entries plus the folded ones,
       // so its tab order is the keys it actually displays, not the saved list.
+      // Left-folded widgets display in the left overflow popup under the
+      // same tray region, so they belong to this order too.
       var keys = null
       if (regions[r] === "tray") {
         keys = (root.layoutWidgets.sections.tray || []).slice()
         if (window && window.overflowTrayKeys) keys = keys.concat(window.overflowTrayKeys)
+        if (window && window.overflowLeftKeys) keys = keys.concat(window.overflowLeftKeys)
       }
       var entries = keys ? [] : layoutEntries(regions[r])
       var count = keys ? keys.length : entries.length
@@ -2469,7 +2478,7 @@ Item {
       if (start.hidden.length > 0 || start.centerHidden.length > 0) {
         // The chevron takes bar space before the left section starts. Reserve
         // it before deciding the final split.
-        var withChevron = foldLeft(Math.max(0, startBudget - Style.bar.iconSlot - Style.space(4)))
+        var withChevron = foldLeft(startBudget - Style.bar.iconSlot - Style.space(4))
         if (withChevron.hidden.length > 0 || withChevron.centerHidden.length > 0)
           start = withChevron
       }

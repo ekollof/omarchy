@@ -90,12 +90,14 @@ function slotEdge(count, index, fixedEdge, firstEdge, lastEdge) {
 
 // The room each side section may use before it reaches the centre group:
 // `total` minus the centre sections (`begin`, the clock `box`, `end`), the
-// bar `margin` at the anchored edge and the `gap` before the centre group,
-// clamped at zero. Without a notch the clock is centred, so each side gets
-// half the bar minus half the clock. Around a notch of `notchSpan` the
-// layout (CenterSections) puts centerBegin ending at the notch's left edge
-// and the clock starting at its right edge, so the budgets follow those
-// edges instead: the right side pays for wherever the clock actually sits.
+// bar `margin` at the anchored edge and the `gap` before the centre group.
+// A negative budget is a deficit the centre folding must first repay, so
+// it is carried as-is rather than clamped to zero. Without a notch the
+// clock is centred, so each side gets half the bar minus half the clock.
+// Around a notch of `notchSpan` the layout (CenterSections) puts
+// centerBegin ending at the notch's left edge and the clock starting at
+// its right edge, so the budgets follow those edges instead: the right
+// side pays for wherever the clock actually sits.
 function overflowBudgets(total, box, begin, end, notchSpan, margin, gap) {
   var startBudget
   var endBudget
@@ -109,7 +111,7 @@ function overflowBudgets(total, box, begin, end, notchSpan, margin, gap) {
     startBudget = half - begin - margin - gap
     endBudget = half - end - margin - gap
   }
-  return { start: Math.max(0, startBudget), end: Math.max(0, endBudget) }
+  return { start: startBudget, end: endBudget }
 }
 
 // The widgets a side section can show in `budget` units of bar length.
@@ -155,13 +157,24 @@ function foldCenterFirst(sideKeys, centerKeys, sideLengthOf, centerLengthOf, sid
   var side = Array.isArray(sideKeys) ? sideKeys.slice() : []
   var originalCenter = Array.isArray(centerKeys) ? centerKeys : []
   var center = originalCenter.slice()
-  var budget = Math.max(0, Number(sideBudget) || 0)
+  // The budget carries its deficit: folded centre entries repay it before
+  // the side section gains any room. `keep` entries (the tray) never fold,
+  // here or in the side section — folding the anchor itself would leave
+  // the drawer with no slot to host it.
+  var kept = keep || {}
+  var budget = Number(sideBudget) || 0
   var total = 0
   var i
   for (i = 0; i < side.length; i++) total += Math.max(0, Number(sideLengthOf(side[i])) || 0)
 
-  while (total > budget && center.length > 0) {
-    var index = centerFromStart ? 0 : center.length - 1
+  while (total > budget) {
+    var index = -1
+    if (centerFromStart) {
+      for (i = 0; i < center.length; i++) { if (!kept[center[i]]) { index = i; break } }
+    } else {
+      for (i = center.length - 1; i >= 0; i--) { if (!kept[center[i]]) { index = i; break } }
+    }
+    if (index < 0) break
     var key = center[index]
     center.splice(index, 1)
     budget += Math.max(0, Number(centerLengthOf(key)) || 0)
