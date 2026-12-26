@@ -69,7 +69,7 @@ assertEqual(bar.notchSpan(wide, 'bottom', 'eDP-1', 1512, 982, 2, mode(3024, 1964
 assertDeepEqual(bar.overflowBudgets(1000, 100, 40, 60, 0, 8, 4), { start: 398, end: 378 }, 'centered budgets split the room either side of the clock')
 assertDeepEqual(bar.overflowBudgets(1000, 100, 40, 60, 200, 8, 4), { start: 344, end: 224 }, 'a notch moves the clock right and the right budget pays for it')
 assertDeepEqual(bar.overflowBudgets(1000, 200, 40, 60, 40, 8, 4), { start: 424, end: 204 }, 'a clock wider than the notch leaves the left budget larger')
-assertDeepEqual(bar.overflowBudgets(100, 100, 40, 60, 0, 8, 4), { start: 0, end: 0 }, 'budgets never go negative on a tiny bar')
+assertDeepEqual(bar.overflowBudgets(100, 100, 40, 60, 0, 8, 4), { start: -52, end: -72 }, 'budgets carry their deficit on a tiny bar')
 
 assertDeepEqual(bar.notchFit(40, 100, 40, 80, 20), { begin: true, box: true, end: true }, 'an exact fit keeps all sections')
 assertDeepEqual(bar.notchFit(39, 99, 40, 80, 20), { begin: false, box: true, end: false }, 'the clock stays when only its neighbours overflow')
@@ -743,6 +743,16 @@ assertDeepEqual(
   bar.foldCenterFirst(['a'], ['c1'], centerSlotLength, centerSlotLength, 28, {}, false, false),
   { visible: ['a'], hidden: [], centerVisible: ['c1'], centerHidden: [], budget: 28 },
   'a side that fits leaves the centre untouched'
+)
+assertDeepEqual(
+  bar.foldCenterFirst(['a', 'b', 'c'], ['c1', 'c2'], centerSlotLength, centerSlotLength, -42, {}, true, true),
+  { visible: [], hidden: ['a', 'b', 'c'], centerVisible: [], centerHidden: ['c1', 'c2'], budget: 14 },
+  'a negative budget carries its deficit instead of crediting folds from zero'
+)
+assertDeepEqual(
+  bar.foldCenterFirst(['a', 'b'], ['tray', 'c1', 'c2'], centerSlotLength, centerSlotLength, 10, { tray: true }, true, true),
+  { visible: ['a', 'b'], hidden: [], centerVisible: ['tray'], centerHidden: ['c1', 'c2'], budget: 66 },
+  'the centre fold never folds the tray it anchors on'
 )
 JS
 
