@@ -120,6 +120,12 @@ fi
 if (( ${#eligible_explicit[@]} > 0 )); then
   if omarchy-pkg-aur-accessible; then
     ignore_pkgs="gcc14,gcc14-libs${skipped_list:+,$skipped_list}"
+    # carapace-bin 1.8.4's release archive names its data file "." instead of
+    # carapace.db.gz, so makepkg cannot extract it. Hold only that release;
+    # later releases restored a usable archive.
+    if yay -Qua 2>/dev/null | grep -qE 'carapace-bin .* -> 1\.8\.4-1'; then
+      ignore_pkgs+=,carapace-bin
+    fi
     echo -e "\e[32m\n$(omarchy-i18n update.aur)\e[0m"
     yay -Sua --noconfirm --cleanafter --ignore "$ignore_pkgs" || exit 1
     echo
