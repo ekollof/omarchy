@@ -548,7 +548,10 @@ function M.titlebars()
     { class = "^WebcamOverlay-(small|medium|large)$" },
     { class = "^(Hermes|com\\.nousresearch\\.hermes)$", title = "^Hermes HUD$" },
   }) do
-    hl.window_rule({ match = overlay, ["hyprbars:no_bar"] = true, ["hyprbars:no_frame"] = true })
+    hl.window_rule({ match = overlay, ["hyprbars:no_bar"] = true })
+    -- no_frame registers with the plugin at load; when a config reload loses
+    -- that registration (Hyprland 0.57), guard it so the pass still completes.
+    pcall(hl.window_rule, { match = overlay, ["hyprbars:no_frame"] = true })
   end
 
   -- The titlebars draw each shape themselves, in one frame with one stroke. The
